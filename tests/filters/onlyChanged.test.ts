@@ -44,19 +44,6 @@ const annotations: Annotation[] = [
     },
 ];
 const patchContent = `
-From 13c48d4f21f92ea950ab47d4761ec8a7422851c6 Mon Sep 17 00:00:00 2001
-From: Florent Jaby <florent.jaby@gmail.com>
-Date: Tue, 16 Aug 2022 10:52:26 +0200
-Subject: Adding subtle fixtures inside a test
-
----
- jest/examples/typescript/memory.ts | 22 ++++++++++++++++++----
- 1 file changed, 18 insertions(+), 4 deletions(-)
-
-diff --git a/jest/examples/typescript/memory.ts b/jest/examples/typescript/memory.ts
-index ba11b9eb..14e13857 100644
---- a/jest/examples/typescript/memory.ts
-+++ b/jest/examples/typescript/memory.ts
 @@ -7,5 +7,5 @@ name: Some commit name
     redoSomeStuff();
     if (untestedCondition) {
@@ -76,8 +63,44 @@ describe('onlyChanged(annotations, patchContent)', () => {
         // Given
         const expected: Annotation[] = [annotations[1]];
         // When
-        const actual = onlyChanged(annotations, patchContent);
+        const actual = onlyChanged(annotations, [
+            { filename: annotations[1].path, patch: patchContent },
+        ]);
         // Then
         expect(actual).toEqual(expected);
+    });
+
+    it('counts blank context even without its leading space', () => {
+        const annotation = annotations[0];
+        const files = [
+            {
+                filename: annotation.path,
+                patch: '@@ -4,2 +4,2 @@\n\n-old\n+new',
+            },
+        ];
+        expect(
+            onlyChanged(
+                [{ ...annotation, start_line: 4, end_line: 4 }, annotation],
+                files
+            )
+        ).toEqual([annotation]);
+    });
+
+    it('matches the new path, preserves multiline intersections and skips absent patches', () => {
+        const annotation = {
+            ...annotations[0],
+            path: 'new name.ts',
+            end_line: 8,
+        };
+        const files = [
+            {
+                filename: annotation.path,
+                patch: '@@ -6 +6 @@\n-old\n+++counter',
+            },
+            { filename: annotations[0].path },
+        ];
+        expect(onlyChanged([...annotations, annotation], files)).toEqual([
+            annotation,
+        ]);
     });
 });
