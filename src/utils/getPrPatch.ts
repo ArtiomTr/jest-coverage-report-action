@@ -1,32 +1,17 @@
 import { context, getOctokit } from '@actions/github';
-import { Endpoints } from '@octokit/types';
 
+import { ChangedFile } from '../filters/onlyChanged';
 import { Options } from '../typings/Options';
 
-type getPullsResponse = Endpoints['GET /repos/{owner}/{repo}/pulls/{pull_number}']['response'];
-
+// A commit-by-commit patch can contain the same file repeatedly, with line
+// numbers that no longer match the tested head. Use GitHub's net PR diff.
 export async function getPrPatch(
     octokit: ReturnType<typeof getOctokit>,
     options: Options
-): Promise<string> {
-    const pullsResponse: getPullsResponse = ((await octokit.rest.pulls.get({
+): Promise<ChangedFile[]> {
+    return octokit.paginate(octokit.rest.pulls.listFiles, {
         ...context.repo,
         pull_number: options.pullRequest!.number,
-    })) as unknown) as getPullsResponse;
-
-    const headSha = pullsResponse.data.head.sha;
-    const baseSha = pullsResponse.data.base.sha;
-
-    const compareResponse: {
-        data: string;
-    } = ((await octokit.rest.repos.compareCommits({
-        ...context.repo,
-        base: baseSha,
-        head: headSha,
-        headers: {
-            accept: 'application/vnd.github.v3.patch',
-        },
-    })) as unknown) as { data: string };
-
-    return compareResponse.data;
+        per_page: 100,
+    });
 }

@@ -1,44 +1,28 @@
-import parseDiff from 'parse-diff';
+import { patchCoordinates } from '@mattbusel/throng-review/coordinates';
 
 import { Annotation } from '../annotations/Annotation';
-interface LineIndex {
-    [key: string]: number[] | undefined;
+
+export interface ChangedFile {
+    filename: string;
+    patch?: string;
 }
 
 export function onlyChanged(
     annotations: Annotation[],
-    patchContent: string
+    files: ChangedFile[]
 ): Annotation[] {
-    const addedLines: LineIndex = indexAddedLines(patchContent);
-    return annotations.filter((a) => isInAddedLines(a, addedLines));
-}
-
-function isInAddedLines(a: Annotation, addedLines: LineIndex): boolean {
-    return [...range(a.start_line, a.end_line)].some((line: number) =>
-        addedLines[a.path]?.some((added) => added === line)
-    );
-}
-
-function indexAddedLines(patchContent: string): LineIndex {
-    const patch = parseDiff(patchContent);
-    const addedLines: { [key: string]: number[] } = {};
-    for (const file of patch) {
-        if (file.to) {
-            addedLines[file.to] = [];
-            for (const chunk of file.chunks) {
-                for (const change of chunk.changes) {
-                    if (change.type === 'add') {
-                        addedLines[file.to].push(change.ln);
-                    }
-                }
-            }
+    const additions = new Map<string, number[]>();
+    for (const { filename, patch } of files) {
+        if (!patch) continue;
+        const lines: number[] = [];
+        for (const row of patchCoordinates(patch)) {
+            if (row.type === 'added') lines.push(row.newLine);
         }
+        additions.set(filename, lines);
     }
-    return addedLines;
-}
-
-function* range(start: number, end: number) {
-    for (let i = start; i <= end; ++i) {
-        yield i;
-    }
+    return annotations.filter(({ path, start_line, end_line }) =>
+        additions
+            .get(path)
+            ?.some((line) => line >= start_line && line <= end_line)
+    );
 }
